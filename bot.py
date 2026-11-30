@@ -6,12 +6,21 @@ from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
 
 from config import (
+    ADMIN_CHAT_ID,
     BOT_TOKEN,
     CHANNEL_USERNAMES,
     DATA_DIR,
+    FEEDBACK_THANKS_TEXT,
     RELEASE_DATETIME,
     SUCCESS_TEXT,
     UNSUBSCRIBED_TEXT_TEMPLATE,
@@ -25,6 +34,7 @@ logger = logging.getLogger(__name__)
 CHECK_CALLBACK = "check_subscription"
 SUBSCRIBERS_FILE = os.path.join(DATA_DIR, "subscribers.json")
 SENT_FLAG_FILE = os.path.join(DATA_DIR, "materials_sent.flag")
+FEEDBACK_LOG_FILE = os.path.join(DATA_DIR, "feedback.jsonl")
 WELCOME_IMAGE = Path(__file__).parent / "welcome.webp"
 
 
@@ -130,10 +140,47 @@ async def send_materials_to_all(context: ContextTypes.DEFAULT_TYPE) -> None:
         f.write(datetime.now(timezone.utc).isoformat())
 
 
+async def collect_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    text = update.message.text
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(FEEDBACK_LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(
+            json.dumps(
+                {
+                    "user_id": user.id,
+                    "username": user.username,
+                    "name": user.full_name,
+                    "text": text,
+                    "at": datetime.now(timezone.utc).isoformat(),
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+
+    if ADMIN_CHAT_ID:
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_CHAT_ID,
+                text=(
+                    "💬 Новый отзыв\n"
+                    f"От: {user.full_name} (@{user.username or 'без username'}, id {user.id})\n\n"
+                    f"{text}"
+                ),
+            )
+        except Exception:
+            logger.exception("Не удалось переслать отзыв администратору")
+
+    await update.message.reply_text(FEEDBACK_THANKS_TEXT)
+
+
 def main() -> None:
     application = Application.builder().token(BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CallbackQueryHandler(check_subscription, pattern=f"^{CHECK_CALLBACK}$"))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, collect_feedback))
 
     delay_seconds = (RELEASE_DATETIME - datetime.now(timezone.utc)).total_seconds()
     if delay_seconds > 0:
