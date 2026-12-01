@@ -72,6 +72,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
 
+async def send_resubscribe_prompt(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, missing: list[str]
+) -> None:
+    missing_list = "\n".join(f"• {chan}" for chan in missing)
+    caption = UNSUBSCRIBED_TEXT_TEMPLATE.format(missing_list=missing_list)
+    with open(WELCOME_IMAGE, "rb") as photo:
+        await context.bot.send_photo(
+            chat_id=user_id, photo=photo, caption=caption, reply_markup=build_keyboard()
+        )
+
+
 async def get_missing_channels(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> list[str]:
     missing = []
     for channel in CHANNEL_USERNAMES:
@@ -127,11 +138,7 @@ async def send_materials_to_all(context: ContextTypes.DEFAULT_TYPE) -> None:
                     chat_id=user_id, text=SUCCESS_TEXT, parse_mode=ParseMode.HTML
                 )
             else:
-                missing_list = "\n".join(f"• {chan}" for chan in missing)
-                await context.bot.send_message(
-                    chat_id=user_id,
-                    text=UNSUBSCRIBED_TEXT_TEMPLATE.format(missing_list=missing_list),
-                )
+                await send_resubscribe_prompt(context, user_id, missing)
         except Exception:
             logger.exception("Не удалось отправить сообщение user_id=%s", user_id)
 
