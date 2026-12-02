@@ -20,8 +20,12 @@ from config import (
     BOT_TOKEN,
     CHANNEL_USERNAMES,
     DATA_DIR,
+    FEEDBACK_CLOSE_DATETIME,
+    FEEDBACK_CLOSED_TEXT,
     FEEDBACK_THANKS_TEXT,
     RELEASE_DATETIME,
+    SIGNUP_CLOSE_DATETIME,
+    SIGNUP_CLOSED_TEXT,
     SUCCESS_TEXT,
     UNSUBSCRIBED_TEXT_TEMPLATE,
     WAIT_TEXT,
@@ -56,16 +60,34 @@ def save_subscriber(user_id: int) -> None:
         json.dump(sorted(subscribers), f)
 
 
-def build_keyboard() -> InlineKeyboardMarkup:
-    buttons = [
+def build_channels_keyboard() -> list[list[InlineKeyboardButton]]:
+    return [
         [InlineKeyboardButton(f"📢 Открыть {chan}", url=f"https://t.me/{chan.lstrip('@')}")]
         for chan in CHANNEL_USERNAMES
     ]
+
+
+def build_keyboard() -> InlineKeyboardMarkup:
+    buttons = build_channels_keyboard()
     buttons.append([InlineKeyboardButton("✅ Проверить подписку", callback_data=CHECK_CALLBACK)])
     return InlineKeyboardMarkup(buttons)
 
 
+def build_closed_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(build_channels_keyboard())
+
+
+def signup_is_closed() -> bool:
+    return datetime.now(timezone.utc) >= SIGNUP_CLOSE_DATETIME
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if signup_is_closed():
+        with open(WELCOME_IMAGE, "rb") as photo:
+            await update.message.reply_photo(
+                photo=photo, caption=SIGNUP_CLOSED_TEXT, reply_markup=build_closed_keyboard()
+            )
+        return
     with open(WELCOME_IMAGE, "rb") as photo:
         await update.message.reply_photo(
             photo=photo, caption=WELCOME_TEXT, reply_markup=build_keyboard()
@@ -95,6 +117,13 @@ async def get_missing_channels(context: ContextTypes.DEFAULT_TYPE, user_id: int)
 async def check_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     user_id = query.from_user.id
+
+    if signup_is_closed() and user_id not in load_subscribers():
+        await query.answer()
+        await query.edit_message_caption(
+            caption=SIGNUP_CLOSED_TEXT, reply_markup=build_closed_keyboard()
+        )
+        return
 
     try:
         missing = await get_missing_channels(context, user_id)
@@ -148,6 +177,10 @@ async def send_materials_to_all(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def collect_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if datetime.now(timezone.utc) >= FEEDBACK_CLOSE_DATETIME:
+        await update.message.reply_text(FEEDBACK_CLOSED_TEXT)
+        return
+
     user = update.effective_user
     text = update.message.text
 

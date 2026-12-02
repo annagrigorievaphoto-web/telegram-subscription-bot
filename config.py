@@ -66,3 +66,23 @@ UNSUBSCRIBED_TEXT_TEMPLATE = (
     "{missing_list}\n\n"
     "Подпишитесь заново и нажмите «Проверить подписку» ниже."
 )
+
+# Момент, с которого рассылка закрыта для новых участников
+SIGNUP_CLOSE_DATETIME = datetime.fromisoformat(
+    os.environ.get("SIGNUP_CLOSE_DATETIME", "2026-12-02T00:00:00")
+).replace(tzinfo=ZoneInfo(RELEASE_TZ))
+
+SIGNUP_CLOSED_TEXT = (
+    "Спасибо за ваш интерес! 💛\n\n"
+    "К сожалению, рассылка уже завершилась, и новых участников мы больше не "
+    "принимаем.\n\n"
+    "Следите за нашими каналами — там будут новые активности:\n"
+    f"{CHANNELS_LIST_TEXT}"
+)
+
+# Момент, после которого бот перестаёт принимать отзывы
+FEEDBACK_CLOSE_DATETIME = datetime.fromisoformat(
+    os.environ.get("FEEDBACK_CLOSE_DATETIME", "2026-12-07T23:59:59")
+).replace(tzinfo=ZoneInfo(RELEASE_TZ))
+
+FEEDBACK_CLOSED_TEXT = "Приём отзывов уже закрыт. Спасибо, что были с нами! 💛"
