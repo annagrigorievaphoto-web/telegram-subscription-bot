@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Update
 from telegram.constants import ParseMode
 from telegram.ext import (
     Application,
@@ -40,6 +40,7 @@ SUBSCRIBERS_FILE = os.path.join(DATA_DIR, "subscribers.json")
 SENT_FLAG_FILE = os.path.join(DATA_DIR, "materials_sent.flag")
 FEEDBACK_LOG_FILE = os.path.join(DATA_DIR, "feedback.jsonl")
 WELCOME_IMAGE = Path(__file__).parent / "welcome.webp"
+CLOSED_IMAGE = Path(__file__).parent / "closed.webp"
 
 
 def load_subscribers() -> set[int]:
@@ -83,7 +84,7 @@ def signup_is_closed() -> bool:
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if signup_is_closed():
-        with open(WELCOME_IMAGE, "rb") as photo:
+        with open(CLOSED_IMAGE, "rb") as photo:
             await update.message.reply_photo(
                 photo=photo, caption=SIGNUP_CLOSED_TEXT, reply_markup=build_closed_keyboard()
             )
@@ -120,9 +121,11 @@ async def check_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     if signup_is_closed() and user_id not in load_subscribers():
         await query.answer()
-        await query.edit_message_caption(
-            caption=SIGNUP_CLOSED_TEXT, reply_markup=build_closed_keyboard()
-        )
+        with open(CLOSED_IMAGE, "rb") as photo:
+            await query.edit_message_media(
+                media=InputMediaPhoto(media=photo, caption=SIGNUP_CLOSED_TEXT),
+                reply_markup=build_closed_keyboard(),
+            )
         return
 
     try:
